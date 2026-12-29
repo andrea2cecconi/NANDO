@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Buon compleanno</title>
+<meta name="claude:search" content="Biglietto di buon compleanno per smartphone. Si apre con un logo su fondo giallo, poi mostra una foto a figura intera che ruota a 360 gradi scorrendo con il dito a destra e sinistra. Arrivati di fronte compare un messaggio in un ovale bianco.">
+<meta name="theme-color" content="#f5a700">
+<meta name="robots" content="noindex">
+<link rel="preload" as="image" href="img/logo.webp">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--giallo:#f5a700;--foto:#efefef;--nero:#111}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--foto);color:var(--nero);font:500 14px/1.3 Archivo,Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+main{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;touch-action:none;cursor:grab}
+main:active{cursor:grabbing}
+h1{padding:calc(env(safe-area-inset-top) + 26px) 16px 18px;font-size:min(10.4vw,64px);font-weight:800;line-height:1;letter-spacing:-.05em;text-align:center;white-space:nowrap}
+#giro{position:relative;z-index:1;min-height:0;outline:0}
+#giro:focus-visible{outline:3px solid var(--nero);outline-offset:-6px}
+canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom}
+footer{display:grid;justify-items:center;padding:22px 16px calc(env(safe-area-inset-bottom) + 24px)}
+footer img{display:block;width:min(40vw,180px);height:auto}
+#invito{position:absolute;left:50%;top:52%;width:min(90vw,350px);margin-left:calc(min(90vw,350px)/-2);pointer-events:none;opacity:0;transition:opacity .25s}
+#invito.visibile{opacity:1;animation:atterra .75s cubic-bezier(.3,0,.3,1)}
+#invito svg{display:block;width:100%;overflow:visible;stroke:var(--nero);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#invito text{fill:var(--nero);stroke:none;font-size:16px;text-anchor:middle}
+#invito .annuncio,#invito.msg .guida{display:none}
+#invito.msg .annuncio{display:inline}
+@keyframes atterra{0%{opacity:0;transform:translateY(-90px) scale(1.35)}60%{opacity:1;transform:translateY(0) scale(.95)}80%{transform:translateY(-5px) scale(1.02)}100%{transform:none}}
+#apertura{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:var(--giallo);transition:transform .8s cubic-bezier(.76,0,.2,1),visibility 0s .8s}
+.logo{display:block;filter:brightness(0)}
+#apertura .logo{width:min(52vw,260px);animation:entra .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes entra{from{opacity:0;transform:scale(.86)}}
+.pronto #apertura{transform:translateY(-100%);visibility:hidden}
+@media(prefers-reduced-motion:reduce){#invito.visibile,#apertura .logo{animation:none}#apertura{transition:none}}
+</style>
+</head>
+<body>
+<div id="apertura"><img class="logo" src="img/logo.webp" width="640" height="677" alt="Carhartt" style="height:auto"></div>
+<main>
+  <h1>Buon compleanno</h1>
+  <div id="giro" tabindex="0" role="slider" aria-label="Ruota la foto a 360 gradi" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"><canvas width="532" height="1130"></canvas>
+    <div id="invito" role="status">
+      <svg viewBox="0 0 340 122">
+        <g id="freccia" fill="none"><path d="M58 84C26 80 8 64 10 46C12 30 30 20 54 16"/><path d="M42 10L54 16L45 26"/></g>
+        <use href="#freccia" transform="translate(340) scale(-1 1)"/>
+        <ellipse cx="170" cy="84" rx="112" ry="35" fill="#fff"/>
+        <text class="guida" x="170" y="80">Scorri a destra<tspan x="170" dy="19">e sinistra con il dito</tspan></text>
+        <text class="annuncio" x="170" y="72" style="font-size:15px">Il tuo regalo è ancora<tspan x="170" dy="17">in viaggio, ma ti sta</tspan><tspan x="170" dy="17">già benissimo</tspan></text>
+      </svg>
+    </div>
+  </div>
+  <footer>
+    <img src="img/logo-wip.webp" width="500" height="116" alt="Carhartt Work in Progress">
+  </footer>
+</main>
+<script>
+{
+  const FOTO = 24;       // img/01.webp ... img/24.webp, in ordine di rotazione
+  const INIZIO = 15;     // si apre su img/16.webp, la foto "0 (15).png" di spalle
+  const GIRO = 1.1;      // larghezze di schermo da percorrere per un giro completo
+  const main = document.querySelector('main'), giro = document.getElementById('giro');
+  const tela = document.querySelector('canvas'), ctx = tela.getContext('2d');
+  const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const foto = [];
+  const VELOCE = 1 / 55;  // al massimo una foto ogni 55 ms: nessuna viene saltata
+  const LENTO = 1 / 170;  // velocità minima, a fine frenata
+  const FRENATA = 260;    // più è alto, più la frenata è lunga e morbida
+  const ANTICIPO = 6;     // di quante foto il dito può stare avanti all'immagine
+  const SLANCIO = 7;      // foto in più, al massimo, dopo uno swipe forte
+  const INATTIVO = 10000; // dopo quanti ms senza tocchi ritorna l'invito
+  const PAUSA = 700;      // ms per godersi la faccia prima del messaggio
+  let meta = INIZIO;      // dove vuole arrivare il dito
+  let ora = INIZIO;       // cosa si vede adesso (i decimali servono solo al movimento)
+  let dito = null, x = 0, t = 0, vel = 0, corsa = 0, prima = 0, vista = -1, timer = 0, arrivo = 0, letto = false, blocco = true;
+
+  const passo = () => Math.min(innerWidth, 520) * GIRO / FOTO;
+  const entro = (v, m) => Math.max(-m, Math.min(m, v));
+  const indice = n => ((n % FOTO) + FOTO) % FOTO;
+
+  function disegna() {
+    const i = indice(Math.round(ora));
+    if (i === vista || !foto[i]) return;
+    vista = i;
+    ctx.drawImage(foto[i], 0, 0, tela.width, tela.height);  // stacco netto, nessuna sfumatura
+    giro.setAttribute('aria-valuenow', Math.round(indice(i - INIZIO) * 360 / FOTO));
+  }
+
+  const invito = document.getElementById('invito');
+  function mostra(tipo) {
+    if (invito.classList.contains('visibile')) return;
+    invito.classList.toggle('msg', tipo === 'msg');
+    invito.classList.add('visibile');
+  }
+  const mostraInvito = () => mostra('guida');
+
+  // Primo scroll: qualunque sia la forza, porta al frontale (foto 0 o 24) e lì si blocca.
+  // Il blocco finisce al tocco successivo alla comparsa del messaggio.
+  const davanti = () => meta > INIZIO ? FOTO : meta < INIZIO ? 0 : INIZIO;
+  const arrivato = () => ora === 0 || ora === FOTO;
+  function fermo() {
+    if (!blocco || letto || !arrivato()) return;
+    clearTimeout(arrivo);
+    arrivo = setTimeout(() => { letto = true; mostra('msg'); }, PAUSA);
+  }
+  function attendi() {
+    clearTimeout(timer);
+    if (dito === null) timer = setTimeout(mostraInvito, INATTIVO);
+  }
+  function mosso() {
+    invito.classList.remove('visibile');
+    attendi();
+  }
+
+  // insegue la meta a velocità limitata e si ferma sempre su una foto intera
+  function anima(adesso) {
+    const dt = Math.min(adesso - prima, 32), fine = Math.round(meta), manca = fine - ora;
+    prima = adesso;
+    const v = Math.max(LENTO, Math.min(VELOCE, Math.abs(manca) / FRENATA));
+    ora = Math.abs(manca) <= v * dt ? fine : ora + Math.sign(manca) * v * dt;
+    disegna();
+    corsa = ora === fine ? 0 : requestAnimationFrame(anima);
+    if (!corsa) fermo();
+  }
+  function muovi() {
+    if (corsa || Math.round(meta) === ora) return;
+    prima = performance.now();
+    corsa = requestAnimationFrame(anima);
+  }
+
+  main.addEventListener('pointerdown', e => {
+    if (dito !== null || e.button) return;
+    if (letto) blocco = false;
+    if (!blocco) { meta = ora; muovi(); }  // un tocco ferma la rotazione
+    dito = e.pointerId; x = e.clientX; t = e.timeStamp; vel = 0;
+    main.setPointerCapture(dito);
+    attendi();
+  });
+  main.addEventListener('pointermove', e => {
+    if (e.pointerId !== dito) return;
+    const d = (x - e.clientX) / passo(), dt = Math.max(e.timeStamp - t, 1);
+    if (!d) return;
+    if (blocco) {
+      if (arrivato() || meta === 0 || meta === FOTO) return;
+      meta = Math.max(0, Math.min(FOTO, ora + entro(meta + d - ora, ANTICIPO)));
+      x = e.clientX; t = e.timeStamp;
+      mosso(); muovi();
+      return;
+    }
+    meta = ora + entro(meta + d - ora, ANTICIPO);
+    vel = vel * .6 + d / dt * .4; x = e.clientX; t = e.timeStamp;
+    mosso(); muovi();
+  });
+  const lascia = e => {
+    if (e.pointerId !== dito) return;
+    dito = null;
+    attendi();
+    if (blocco) meta = davanti();
+    else if (e.type === 'pointerup' && e.timeStamp - t < 80 && !calmo) meta += entro(vel * 220, SLANCIO);
+    muovi();
+  };
+  main.addEventListener('pointerup', lascia);
+  main.addEventListener('pointercancel', lascia);
+  main.addEventListener('dragstart', e => e.preventDefault());
+  addEventListener('keydown', e => {
+    const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    if (letto) blocco = false;
+    if (blocco && meta !== INIZIO) return;
+    meta = Math.round(meta) + d;
+    if (blocco) meta = davanti();
+    mosso(); muovi();
+  });
+
+  const carica = i => new Promise(fine => {
+    const im = new Image();
+    im.onload = async () => {
+      // già decodificata in memoria: nessuno scatto al primo passaggio
+      try { foto[i] = await createImageBitmap(im); } catch { foto[i] = im; }
+      if (i === INIZIO) disegna();
+      fine();
+    };
+    im.onerror = fine;
+    im.src = 'img/' + String(i + 1).padStart(2, '0') + '.webp';
+  });
+  const attesa = ms => new Promise(r => setTimeout(r, ms));
+  const tutte = Promise.all([carica(INIZIO), ...Array.from({ length: FOTO }, (_, i) => i).filter(i => i !== INIZIO).map(carica)]);
+  // logo per almeno 1,8 s; con rete lenta si apre comunque dopo 10 s
+  Promise.all([attesa(1800), Promise.race([tutte, attesa(10000)])]).then(() => {
+    document.body.classList.add('pronto');
+    setTimeout(() => { if (!timer && dito === null) mostraInvito(); }, 700);  // atterra quando il giallo è salito
+    document.querySelector('meta[name=theme-color]').content = '#efefef';
+  });
+}
+</script>
+</body>
+</html>
